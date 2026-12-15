@@ -1,0 +1,10 @@
+{
+  "name": "seaweed-density-tracker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Camera-based seaweed density and flow tracker that runs entirely in the browser",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
+  "license": "MIT"
+}
