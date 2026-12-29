@@ -3,9 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b6e6e">
   <title>Seaweed Density Tracker</title>
   <link rel="stylesheet" href="css/style.css">
-  <link rel="icon" href="data:,">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
 </head>
 <body>
   <header>
@@ -15,6 +17,9 @@
       <button id="cameraBtn" class="btn">Use camera</button>
       <button id="demoBtn" class="btn secondary">Demo video</button>
       <button id="pauseBtn" class="btn secondary" disabled>Pause</button>
+      <label class="inline" id="rateWrap" hidden>Speed
+        <select id="rateSelect"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+      </label>
       <span id="sourceLabel" class="muted">No source</span>
     </div>
   </header>
@@ -35,6 +40,19 @@
       <h3>Measuring area (straightened)</h3>
       <canvas id="troughCanvas" width="400" height="100"></canvas>
       <p class="legend"><span class="sw seaweed"></span> seaweed (stronger = more layers) <span class="sw water"></span> clear water <span class="sw ignored"></span> ignored (glare, bubbles)</p>
+
+      <div id="cameraPanel" hidden>
+        <h3>Phone camera</h3>
+        <p class="muted">Let the picture settle for a few seconds, then lock exposure, focus and white balance so the brightness stays constant. Unlock and lock again if the light changes a lot.</p>
+        <div class="row">
+          <button id="lockBtn" class="btn small">Lock exposure, focus and white balance</button>
+          <button id="torchBtn" class="btn small secondary" hidden>Torch</button>
+          <label class="inline" id="evWrap" hidden>Brightness <input type="range" id="evRange"></label>
+          <label class="inline">Camera <select id="cameraSelect"></select></label>
+          <label class="inline">Resolution <select id="resSelect"><option value="720">720p</option><option value="1080">1080p</option></select></label>
+        </div>
+        <p class="muted" id="cameraStatus"></p>
+      </div>
     </section>
 
     <section class="panel readings">
@@ -45,10 +63,20 @@
         <div class="tile big"><div class="label">System average</div><div class="value" id="vSystem">–</div><div class="sub" id="vSystemSub"></div></div>
         <div class="tile"><div class="label">Coverage</div><div class="value" id="vCoverage">–</div></div>
         <div class="tile"><div class="label">Optical density (raw)</div><div class="value" id="vOD">–</div></div>
-        <div class="tile"><div class="label">Seaweed speed</div><div class="value" id="vSpeed">–</div></div>
+        <div class="tile"><div class="label">Seaweed speed</div><div class="value" id="vSpeed">–</div><div class="sub" id="vLanes"></div></div>
         <div class="tile"><div class="label">Seaweed throughput</div><div class="value" id="vThroughput">–</div></div>
         <div class="tile"><div class="label">Ignored (glare)</div><div class="value" id="vIgnored">–</div></div>
-        <div class="tile"><div class="label">Background</div><div class="value small" id="vBackground">–</div></div>
+        <div class="tile"><div class="label">Background</div><div class="value small" id="vBackground">–</div><div class="sub" id="vGain"></div></div>
+      </div>
+      <div class="quality">
+        <h3>Measurement quality</h3>
+        <div class="qgrid">
+          <div>Speed matches accepted <b id="qSpeed">–</b></div>
+          <div>Speed time gap <b id="qLag">–</b></div>
+          <div>Clear liner visible <b id="qWater">–</b></div>
+          <div>Signal by colour (OD) <b id="qChannels">–</b></div>
+        </div>
+        <ul id="warnings" class="warnings"></ul>
       </div>
       <canvas id="chartCanvas" width="640" height="200"></canvas>
       <div class="row">
@@ -60,7 +88,7 @@
 
     <section class="panel">
       <h2>Background (clean liner)</h2>
-      <p class="muted">Best: point the camera at the measuring area with <b>no seaweed in it</b> and press Capture. Otherwise the app learns the liner brightness automatically as seaweed drifts past.</p>
+      <p class="muted">Best: point the camera at the measuring area with <b>no seaweed in it</b> and press Capture. The captured background is remembered for this measuring area, and gradual light changes are corrected automatically. Otherwise the app learns the liner brightness as seaweed drifts past.</p>
       <div class="row">
         <button id="bgCaptureBtn" class="btn small">Capture empty trough</button>
         <button id="bgAutoBtn" class="btn small secondary">Use automatic</button>
@@ -81,13 +109,29 @@
           <label>Averaging window (s)<input type="number" step="1" min="5" name="avgWindowS"></label>
         </fieldset>
         <fieldset><legend>Detection</legend>
+          <label>Colour channel<select name="channel"><option value="green">Green (best for red seaweed)</option><option value="red">Red</option><option value="blue">Blue</option><option value="luminance">Brightness (all colours)</option></select></label>
           <label>Seaweed threshold (OD)<input type="number" step="0.01" min="0" name="odThreshold"></label>
           <label>Glare brightness (0–255)<input type="number" step="1" min="100" max="255" name="glareLum"></label>
-          <label>Speed comparison gap (s)<input type="number" step="0.1" min="0.1" name="lagSeconds"></label>
+          <label>Grow glare mask (px)<input type="number" step="1" min="0" max="3" name="glareGrow"></label>
+          <label>Correct light changes<input type="checkbox" name="lightingCorrection"></label>
           <label>Processing rate (frames/s)<input type="number" step="1" min="1" max="30" name="fps"></label>
+        </fieldset>
+        <fieldset><legend>Speed and flow</legend>
+          <label>Velocity factor<input type="number" step="0.01" min="0.1" max="1.5" name="velocityFactor"></label>
+          <label>Lanes across trough<input type="number" step="1" min="1" max="8" name="lanes"></label>
+          <label>Speed averaging (s)<input type="number" step="1" min="5" name="speedWindowS"></label>
+          <label>Max believable speed (m/s)<input type="number" step="0.01" min="0.01" name="maxSpeedMs"></label>
+          <label>Adjust time gap automatically<input type="checkbox" name="adaptiveLag"></label>
+          <label>Time gap if fixed (s)<input type="number" step="0.1" min="0.1" name="lagSeconds"></label>
         </fieldset>
       </form>
       <p class="muted" id="crossSectionLabel"></p>
+      <p class="muted">Velocity factor: flow rate = seaweed speed × factor × cross-section. Use 1 if the seaweed moves with the water. Open channels usually have a mean water speed of 0.8–0.9 × the surface speed. Best: compare once against the pump's known flow and set the factor so they match.</p>
+      <div class="row">
+        <button id="exportBtn" class="btn small secondary">Export settings and calibration</button>
+        <label class="btn small secondary">Import<input type="file" id="importInput" accept="application/json" hidden></label>
+        <button id="resetSettingsBtn" class="btn small secondary">Reset to defaults</button>
+      </div>
     </section>
 
     <section class="panel">
@@ -110,6 +154,7 @@
         <tbody id="samplesBody"></tbody>
       </table>
       <p id="calStatus" class="muted"></p>
+      <canvas id="calCanvas" width="640" height="260"></canvas>
     </section>
   </main>
 
@@ -117,6 +162,7 @@
   <script src="js/core.js"></script>
   <script src="js/demo.js"></script>
   <script src="js/chart.js"></script>
+  <script src="js/store.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

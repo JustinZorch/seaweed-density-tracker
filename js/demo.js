@@ -79,7 +79,7 @@
       g.globalCompositeOperation = 'source-over';
       // glare: bright moving blobs
       for (const s of this.glints) {
-        g.globalAlpha = 0.95;
+        g.globalAlpha = 1;
         g.fillStyle = '#ffffff';
         g.beginPath();
         g.ellipse(s.x + 25 * Math.sin(t * 0.9 + s.phase), s.y + 10 * Math.cos(t * 1.3 + s.phase), 18, 6, 0.3, 0, 6.283);

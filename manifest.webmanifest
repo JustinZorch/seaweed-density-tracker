@@ -1,0 +1,14 @@
+{
+  "name": "Seaweed Density Tracker",
+  "short_name": "Seaweed",
+  "description": "Measure seaweed density and flow in a trough with a phone camera",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4f6f7",
+  "theme_color": "#0b6e6e",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

@@ -93,5 +93,68 @@
     return v.toFixed(2);
   }
 
-  root.SDTChart = { drawChart };
+  /**
+   * Calibration plot: weighed samples (OD vs kg/m3) and the fitted curve.
+   * points: [{ od, densityKgM3 }], cal: fitted calibration or null, f: od -> density.
+   */
+  function drawCalibration(canvas, points, cal, f) {
+    const ctx = canvas.getContext('2d');
+    const dpr = window.devicePixelRatio || 1;
+    const cssW = canvas.clientWidth || canvas.width;
+    const cssH = Math.round(cssW * 0.4);
+    if (canvas.width !== Math.round(cssW * dpr)) {
+      canvas.width = Math.round(cssW * dpr);
+      canvas.height = Math.round(cssH * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const W = canvas.width / dpr, H = canvas.height / dpr;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+    ctx.font = '12px system-ui, sans-serif';
+    if (!points.length) {
+      ctx.fillStyle = '#5f6b73';
+      ctx.fillText('Weighed samples and the fitted curve appear here', 16, H / 2);
+      return;
+    }
+    const padL = 52, padR = 16, padT = 16, padB = 36;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const xMax = niceMax(Math.max(...points.map((p) => p.od)) * 1.1);
+    const yMax = niceMax(Math.max(...points.map((p) => p.densityKgM3)) * 1.1);
+    const x = (v) => padL + (v / xMax) * plotW;
+    const y = (v) => padT + plotH - (v / yMax) * plotH;
+
+    ctx.strokeStyle = '#e8ecee';
+    ctx.fillStyle = '#5f6b73';
+    ctx.font = '11px system-ui, sans-serif';
+    for (let i = 0; i <= 5; i++) {
+      const yy = padT + (plotH * i) / 5;
+      ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(W - padR, yy); ctx.stroke();
+      ctx.textAlign = 'right';
+      ctx.fillText(formatTick((yMax * (5 - i)) / 5), padL - 6, yy + 4);
+      const xx = padL + (plotW * i) / 5;
+      ctx.textAlign = 'center';
+      ctx.fillText(formatTick((xMax * i) / 5), xx, H - padB + 16);
+    }
+    ctx.fillText('optical density', padL + plotW / 2, H - 4);
+    ctx.save(); ctx.translate(12, padT + plotH / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('kg/m³', 0, 0); ctx.restore();
+
+    if (cal) {
+      ctx.strokeStyle = '#c0602a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i <= 60; i++) {
+        const od = (xMax * i) / 60;
+        const v = f(od);
+        if (v === null) continue;
+        i ? ctx.lineTo(x(od), y(Math.min(v, yMax * 1.2))) : ctx.moveTo(x(od), y(v));
+      }
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#0b6e6e';
+    for (const p of points) {
+      ctx.beginPath(); ctx.arc(x(p.od), y(p.densityKgM3), 4, 0, 6.283); ctx.fill();
+    }
+  }
+
+  root.SDTChart = { drawChart, drawCalibration };
 })(this);
